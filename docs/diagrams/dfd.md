@@ -1,4 +1,4 @@
-# CivicTrack — Data Flow Diagrams (draft, Step 0)
+# CivicTrack — Data Flow Diagrams
 
 ## DFD Level 0 (context)
 

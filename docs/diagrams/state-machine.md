@@ -1,8 +1,12 @@
-# CivicTrack — Complaint State Machine (draft, Step 0)
+# CivicTrack — Complaint State Machine
 
 Escalation (`is_overdue` + escalation record) is independent of status.
 `CLOSED` and `REJECTED` are final. Linked duplicate reports follow their
-parent while it is open (see plan Section 6).
+parent while it is open (see plan Section 6). `change_status()` in
+`backend/app/services/workflow.py` is the only status-change path;
+officer (Step 4), worker (Step 5), and citizen verify/reopen
+(Step 6) endpoints all go through it; the full lifecycle is implemented
+(MVP checkpoint, tag `v0.1-mvp`).
 
 ```mermaid
 stateDiagram-v2

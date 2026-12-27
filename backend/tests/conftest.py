@@ -9,6 +9,11 @@ metadata-only tests still run.
 import os
 from collections.abc import Generator
 
+# Tests must never run the SLA scheduler (plan Section 10.4). Set this
+# before any app import loads settings, so the FastAPI lifespan stays
+# scheduler-free even when a test enters the TestClient context.
+os.environ["ENABLE_SCHEDULER"] = "false"
+
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -50,10 +55,51 @@ def db_session(db_engine) -> Generator[Session, None, None]:
     """A session wrapped in a transaction that is rolled back after each test."""
     connection = db_engine.connect()
     transaction = connection.begin()
-    session = sessionmaker(bind=connection, autoflush=False, autocommit=False)()
+    # create_savepoint: endpoint commit()/rollback() operate on a savepoint
+    # inside the outer transaction, so a rollback in application code undoes
+    # only that request's work (as in production) and the fixture rollback
+    # still isolates every test.
+    session = sessionmaker(
+        bind=connection,
+        autoflush=False,
+        autocommit=False,
+        join_transaction_mode="create_savepoint",
+    )()
     try:
         yield session
     finally:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture()
+def client(db_session):
+    """TestClient whose database dependency uses the rolled-back session.
+
+    Also mounts a test-only ADMIN route (never present in production code)
+    so wrong-role ``403`` behaviour can be verified before real admin
+    endpoints exist in later steps.
+    """
+    from fastapi import Depends
+    from fastapi.testclient import TestClient
+
+    from app.core.database import get_db
+    from app.core.deps import require_roles
+    from app.main import app
+    from app.models import UserRole
+
+    if not any(getattr(route, "path", None) == "/api/v1/test-only/admin" for route in app.routes):
+
+        @app.get("/api/v1/test-only/admin")
+        def _test_only_admin(user=Depends(require_roles(UserRole.ADMIN))):  # noqa: ANN001, ANN202, B008
+            return {"role": user.role.value}
+
+    def _override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.pop(get_db, None)

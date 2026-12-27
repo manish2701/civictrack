@@ -43,6 +43,7 @@ UVICORN_PID=""
 cleanup() {
   if [ -n "$UVICORN_PID" ]; then
     kill "$UVICORN_PID" 2>/dev/null
+    wait "$UVICORN_PID" 2>/dev/null
   fi
 }
 trap cleanup EXIT INT TERM
@@ -60,10 +61,29 @@ if ! command -v docker >/dev/null 2>&1; then
   fi
 fi
 
+# The pinned backend dependencies support Python 3.11-3.13. Newer Pythons
+# (for example 3.15) have no wheels for psycopg2-binary/pydantic-core and
+# fail to build them, so pick a compatible interpreter explicitly.
+PYTHON_BIN=""
+for candidate in python3.11 python3.12 python3.13 python3; do
+  if command -v "$candidate" >/dev/null 2>&1 && \
+     "$candidate" -c 'import sys; raise SystemExit(0 if (3, 11) <= sys.version_info[:2] < (3, 14) else 1)' 2>/dev/null; then
+    PYTHON_BIN="$candidate"
+    break
+  fi
+done
+
 printf '\n=== Tool versions ===\n'
 docker --version || fail "docker --version (is Docker Desktop running?)"
 docker compose version || fail "docker compose version"
-python3 --version || fail "python3 --version"
+if [ -n "$PYTHON_BIN" ]; then
+  printf 'Using %s: ' "$PYTHON_BIN"
+  "$PYTHON_BIN" --version
+else
+  fail "compatible Python 3.11-3.13 not found (install with: brew install python@3.11)"
+  printf '\nSummary: %s passed, %s failed\n' "$PASS_COUNT" "$FAIL_COUNT"
+  exit 1
+fi
 node --version || fail "node --version"
 npm --version || fail "npm --version"
 
@@ -108,7 +128,11 @@ else
 fi
 
 printf '\n=== PostGIS version ===\n'
+# The extension is created by the Alembic migration, which has not run yet
+# on a fresh database, so create it here first (idempotent).
 if docker compose exec -T db psql -U civictrack -d civictrack \
+     -v ON_ERROR_STOP=1 \
+     -c "CREATE EXTENSION IF NOT EXISTS postgis;" \
      -t -c "SELECT PostGIS_Version();"; then
   pass "SELECT PostGIS_Version()"
 else
@@ -117,15 +141,24 @@ fi
 
 # --- Backend -------------------------------------------------------------
 printf '\n=== Backend virtual environment ===\n'
+SELECTED_PY_VERSION="$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+if [ -x "backend/.venv/bin/python" ]; then
+  VENV_PY_VERSION="$(backend/.venv/bin/python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo unknown)"
+  if [ "$VENV_PY_VERSION" != "$SELECTED_PY_VERSION" ]; then
+    printf 'Existing backend/.venv uses Python %s, selected Python is %s; recreating it.\n' \
+      "$VENV_PY_VERSION" "$SELECTED_PY_VERSION"
+    rm -rf backend/.venv
+  fi
+fi
 if [ ! -x "backend/.venv/bin/python" ]; then
-  if python3 -m venv backend/.venv; then
-    pass "create backend/.venv"
+  if "$PYTHON_BIN" -m venv backend/.venv; then
+    pass "create backend/.venv (Python $SELECTED_PY_VERSION)"
   else
-    fail "create backend/.venv"
+    fail "create backend/.venv (Python $SELECTED_PY_VERSION)"
   fi
 else
-  printf 'backend/.venv already exists\n'
-  pass "create backend/.venv"
+  printf 'backend/.venv already exists (Python %s)\n' "$SELECTED_PY_VERSION"
+  pass "create backend/.venv (Python $SELECTED_PY_VERSION)"
 fi
 
 run_check "pip install backend requirements" \
@@ -182,12 +215,20 @@ fi
 
 # --- Live health endpoint ------------------------------------------------
 printf '\n=== Live health endpoint ===\n'
-(cd backend && .venv/bin/uvicorn app.main:app --port 8000 >/tmp/civictrack-uvicorn.log 2>&1) &
+# Pick a free port for this run and exec uvicorn so $! is the server
+# itself. A fixed port + subshell PID let a previous run's server survive
+# cleanup and answer later runs with older code (health/auth OK, new
+# routes 404).
+VERIFY_PORT="$("$PYTHON_BIN" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+export CIVICTRACK_VERIFY_PORT="$VERIFY_PORT"
+printf '  verification server port: %s
+' "$VERIFY_PORT"
+(cd backend && exec .venv/bin/uvicorn app.main:app --port "$VERIFY_PORT" >/tmp/civictrack-uvicorn.log 2>&1) &
 UVICORN_PID=$!
 HEALTH_OK=0
 i=0
 while [ "$i" -lt 15 ]; do
-  body="$(curl -s http://localhost:8000/api/v1/health || true)"
+  body="$(curl -s --noproxy '*' "http://127.0.0.1:${VERIFY_PORT}/api/v1/health" || true)"
   printf '  health response: %s\n' "${body:-<no response yet>}"
   case "$body" in
     *'"database":"connected"'*|*'"database": "connected"'*)

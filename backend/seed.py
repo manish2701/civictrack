@@ -6,11 +6,11 @@ documented in the README; it is bcrypt-hashed here, never stored in plain
 text.
 """
 
-from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.core.security import hash_password
 from app.models import ComplaintCategory, Department, User, UserRole
 
 DEMO_PASSWORD = "Demo@1234"
@@ -32,9 +32,6 @@ CATEGORIES = [
     ("Water leakage", "Water Supply", 48),
     ("Drainage problems", "Drainage / Sewerage", 72),
 ]
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 def get_or_create_department(db: Session, name: str, description: str) -> Department:
     department = db.scalar(select(Department).where(Department.department_name == name))
@@ -91,7 +88,7 @@ def seed(db: Session) -> None:
     for category_name, department_name, sla_hours in CATEGORIES:
         get_or_create_category(db, category_name, departments[department_name], sla_hours)
 
-    password_hash = pwd_context.hash(DEMO_PASSWORD)
+    password_hash = hash_password(DEMO_PASSWORD)
 
     get_or_create_user(
         db,

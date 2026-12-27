@@ -1,4 +1,4 @@
-# CivicTrack — Use Case Diagram (draft, Step 0)
+# CivicTrack — Use Case Diagram
 
 Mermaid flowchart representation of the four actors and their use cases.
 There is no officer "request clarification" use case and no separate
@@ -53,3 +53,14 @@ flowchart LR
     Worker --> UC13
     Worker --> UC14
 ```
+
+Step 2 implements UC1 (Register / log in) for all four actors, plus
+profile self-service (name/phone). Public registration always creates a
+Citizen; Administrator/Officer/Worker accounts are provisioned by seed
+data (admin user management arrives in Step 7).
+
+Step 9 implements UC14 (Receive in-app notifications) for all four actors
+(bell with 30-second unread polling, dropdown, notifications page) and the
+analytics half of UC8 (role-scoped dashboards with status/category/
+department charts, 30-day trend, worker performance, complaint map, and
+public aggregate stats on the landing page).

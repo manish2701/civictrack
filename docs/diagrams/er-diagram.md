@@ -1,4 +1,4 @@
-# CivicTrack — ER Diagram (draft, Step 0)
+# CivicTrack — ER Diagram
 
 Thirteen tables. Integer identity primary keys throughout.
 `complaints.location` is a PostGIS `geography(Point,4326)` with a GIST index.
