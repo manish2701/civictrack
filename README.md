@@ -46,6 +46,12 @@ role-based dashboards.
 
 ## Setup
 
+> **Quick verification (macOS):** from this folder run
+> `bash verify-step1.sh`. It checks tool versions, starts the database,
+> runs the migration and seed (twice), runs backend tests/lint and the
+> frontend build/lint, checks the live health endpoint, and prints a
+> PASS/FAIL summary. The manual steps below do the same things one by one.
+
 ### 1. Database (PostgreSQL + PostGIS)
 
 ```bash
