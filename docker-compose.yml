@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: civictrack-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-civictrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-civictrack}
+      POSTGRES_DB: ${POSTGRES_DB:-civictrack}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - civictrack_pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-civictrack} -d ${POSTGRES_DB:-civictrack}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  civictrack_pgdata:
