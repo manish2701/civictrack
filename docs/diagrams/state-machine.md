@@ -1,0 +1,24 @@
+# CivicTrack — Complaint State Machine (draft, Step 0)
+
+Escalation (`is_overdue` + escalation record) is independent of status.
+`CLOSED` and `REJECTED` are final. Linked duplicate reports follow their
+parent while it is open (see plan Section 6).
+
+```mermaid
+stateDiagram-v2
+    [*] --> SUBMITTED: citizen submits
+    SUBMITTED --> ASSIGNED: officer assigns worker
+    SUBMITTED --> REJECTED: officer rejects (reason)
+    ASSIGNED --> IN_PROGRESS: worker starts
+    ASSIGNED --> ASSIGNED: officer reassigns
+    ASSIGNED --> REJECTED: officer rejects (reason)
+    IN_PROGRESS --> ASSIGNED: officer reassigns
+    IN_PROGRESS --> RESOLVED: worker submits after photos + notes
+    RESOLVED --> VERIFIED: citizen verifies
+    VERIFIED --> CLOSED: system (same transaction)
+    RESOLVED --> REOPENED: citizen reopens (reason, new SLA)
+    REOPENED --> ASSIGNED: officer assigns worker
+    REOPENED --> REJECTED: officer rejects (reason)
+    CLOSED --> [*]
+    REJECTED --> [*]
+```

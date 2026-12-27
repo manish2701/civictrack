@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (pytest + ruff, PostGIS service)
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: civictrack
+          POSTGRES_PASSWORD: civictrack
+          POSTGRES_DB: civictrack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U civictrack -d civictrack"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg2://civictrack:civictrack@localhost:5432/civictrack
+      TEST_DATABASE_URL: postgresql+psycopg2://civictrack:civictrack@localhost:5432/civictrack_test
+      JWT_SECRET: ci-only-secret-not-for-production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Create test database
+        run: |
+          PGPASSWORD=civictrack psql -h localhost -U civictrack -d civictrack \
+            -c "CREATE DATABASE civictrack_test;"
+      - name: Ruff
+        run: ruff check .
+      - name: Alembic upgrade (main database)
+        run: alembic upgrade head
+      - name: Seed twice (idempotency check)
+        run: |
+          python seed.py
+          python seed.py
+      - name: Pytest
+        run: pytest -q
+
+  frontend:
+    name: Frontend (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Build (type-check + Vite)
+        run: npm run build
