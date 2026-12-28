@@ -19,6 +19,24 @@ class Settings(BaseSettings):
     duplicate_radius_meters: int = 50
     sla_check_interval_minutes: int = 15
     enable_scheduler: bool = True
+    # Google login (only login method). Empty client ID = not configured:
+    # POST /auth/google then returns 503 with a setup message. Role emails
+    # are matched case-insensitively against the verified Google email.
+    google_client_id: str = ""
+    google_admin_email: str = ""
+    google_officer_email: str = ""
+    google_worker_email: str = ""
+    google_staff_department_name: str = "Roads and Public Works"
+
+    @property
+    def google_role_emails(self) -> dict[str, str]:
+        """Configured role -> normalised email (empty values dropped)."""
+        raw = {
+            "ADMIN": self.google_admin_email,
+            "OFFICER": self.google_officer_email,
+            "WORKER": self.google_worker_email,
+        }
+        return {role: email.strip().lower() for role, email in raw.items() if email.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:

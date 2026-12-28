@@ -18,7 +18,6 @@ import NotificationsPage from "./pages/NotificationsPage";
 import OfficerComplaintsPage from "./pages/OfficerComplaintsPage";
 import OfficerEscalationsPage from "./pages/OfficerEscalationsPage";
 import ProfilePage from "./pages/ProfilePage";
-import RegisterPage from "./pages/RegisterPage";
 import ReportComplaintPage from "./pages/ReportComplaintPage";
 import WorkerTasksPage from "./pages/WorkerTasksPage";
 
@@ -29,7 +28,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route
             path="/citizen"
             element={

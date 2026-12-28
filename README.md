@@ -13,9 +13,7 @@ SLA deadlines with overdue escalation, in-app notifications, and
 role-based dashboards.
 
 - **Academic context:** Semester 6 Software Engineering mini project
-- **Deadline:** TBD
-- **Team:** TBD
-- **Planning document:** `CivicTrack_Complete_Project_Plan.md` (single source of truth)
+- **Documentation:** see `docs/` (diagrams, user manual, test plan, demo script)
 
 ## Tech stack
 
@@ -24,7 +22,7 @@ role-based dashboards.
 | Frontend | React 18 + TypeScript (Vite), Tailwind CSS 3, react-router-dom 6, axios, Leaflet/react-leaflet, Recharts |
 | Backend | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.x, Alembic |
 | Database | PostgreSQL 16 + PostGIS 3.4 (Docker Compose, database only) |
-| Auth | JWT (PyJWT) + bcrypt password hashing |
+| Auth | Google Sign-In (ID token verified server-side with google-auth) + JWT (PyJWT) |
 | Testing / quality | pytest, ESLint/Prettier, Ruff, GitHub Actions CI |
 
 ## Prerequisites
@@ -102,7 +100,7 @@ npm run dev
 ```
 
 Frontend: http://localhost:5173 — the home page shows backend/database
-health status and links to log in / register. After login each role lands
+health status and a "Continue with Google" login link. After login each role lands
 on its own dashboard shell (`/citizen`, `/admin`, `/officer`, `/worker`);
 `/profile` lets a user update their name and phone.
 
@@ -118,25 +116,59 @@ npm run lint
 npm run build
 ```
 
-## Authentication (Step 2)
+## Authentication (Google login only)
+
+There is **no password login and no registration form**. Sign-in is
+Google-only:
+
+> **Upgrading an existing checkout:** stop the backend first, then run
+> `pip install -r requirements.txt` (installs `google-auth`) and
+> `alembic upgrade head` (applies migration `0002_google_auth`) in
+> `backend/` with the venv active before restarting uvicorn. Skipping
+> the install gives `ModuleNotFoundError: No module named 'google'`.
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/v1/auth/register` | Public registration; **always creates a CITIZEN** (a `role` field is ignored). Duplicate email `409`, weak password `422`. Returns a JWT + user. |
-| `POST /api/v1/auth/login` | Email + password. Generic `401 Invalid email or password`, inactive user `403`, rate-limited per IP+email (10 failed attempts / 5 min → `429`). |
+| `POST /api/v1/auth/google` | Body `{credential: <Google ID token>}`. The backend verifies the token server-side with `google-auth` (signature, expiry, audience = `GOOGLE_CLIENT_ID`, issuer), then maps the verified email to a role (below) and returns a CivicTrack JWT + user. Invalid/expired token `401`; unverified Google email `403`; missing `GOOGLE_CLIENT_ID` config `503`; inactive user `403`; Google account linked to a different email (or vice versa) `409`. |
 | `GET /api/v1/auth/me` | Current user from the Bearer JWT. Missing/invalid/expired token `401`; deactivated user `403` (user is reloaded from the DB on every request, so deactivation is immediate). |
 | `PATCH /api/v1/users/me` | Update own name/phone. Role/email/department/is_active cannot be changed here (`422`). |
+| `POST /api/v1/auth/login`, `POST /api/v1/auth/register` | **Removed** — both return `404`. |
 
-- Passwords are bcrypt-hashed. Policy: at least 8 characters with a
-  letter, a number, and a special character.
+Role mapping is configured in `backend/.env` (see `backend/.env.example`
+and `START_HERE.md` for Google Cloud Console setup):
+
+- `GOOGLE_ADMIN_EMAIL` → **ADMIN** (no department)
+- `GOOGLE_OFFICER_EMAIL` → **OFFICER** in `GOOGLE_STAFF_DEPARTMENT_NAME`
+- `GOOGLE_WORKER_EMAIL` → **WORKER** in `GOOGLE_STAFF_DEPARTMENT_NAME`
+  (default `Roads and Public Works`; the department must exist and be
+  active, else staff sign-in returns `503` with a config message)
+- Any other verified Google email → **CITIZEN**, auto-provisioned on
+  first sign-in (name from the Google profile, no password).
+
+Rules: configured staff emails are enforced/promoted to their role +
+department on every Google sign-in (changes are audit-logged as
+`user.google_role_sync`), so a citizen later added as the officer email
+becomes an officer on next sign-in. Existing users are **never
+auto-demoted**: removing an email from the config does not strip a role
+— an admin must change it manually. This also protects staff accounts
+an admin provisioned in the Users page (admin-created users have no
+password; they sign in with Google using that email and keep the
+admin-set role unless the email is one of the three configured ones).
+The Google subject id (`google_sub`) is stored on first sign-in and
+must keep matching that email.
+
 - JWT payload holds `sub` (user_id) and `role`; expiry 480 minutes
-  (`JWT_EXPIRE_MINUTES`). There is no server-side logout or refresh token
-  in v1 — the client discards the token.
+  (`JWT_EXPIRE_MINUTES`). There is no server-side logout or refresh
+  token in v1 — the client discards the token and disables Google
+  auto-select.
 - The frontend stores the token in `localStorage` — an accepted,
   documented trade-off for this local demo scope, mitigated by the
   8-hour expiry and React's default output escaping.
-- Login rate limiting is in-memory and process-local (single Uvicorn
-  worker); it resets on restart and does not coordinate across workers.
+- Google sign-in needs internet access (Google Identity Services script
+  + token verification) and a Google OAuth Client ID in both
+  `backend/.env` (`GOOGLE_CLIENT_ID`) and `frontend/.env`
+  (`VITE_GOOGLE_CLIENT_ID`). Without it the login page shows a setup
+  message and the backend returns `503`.
 
 ## Complaints, duplicate detection, and workflow (Step 3)
 
@@ -273,13 +305,13 @@ npm run build
 
 All endpoints below are admin only (non-admin `403`, unauthenticated
 `401`), and every change writes an audit-log row in the same transaction
-as the change itself. Password hashes never appear in any response or
+as the change itself. Credentials never appear in any response or
 audit record.
 
 | Endpoint | Description |
 |---|---|
 | `GET /api/v1/admin/users` | Paginated users with department name. Filters: `role`, `department_id`, `is_active`, `search` (name/email). |
-| `POST /api/v1/admin/users` | Create a user of any role. Officers/workers require an active department (else `422`); citizens/admins must not have one (else `422`). Duplicate email `409`; password policy enforced (`422`). |
+| `POST /api/v1/admin/users` | Create a user of any role. Officers/workers require an active department (else `422`); citizens/admins must not have one (else `422`). Duplicate email `409`. No password field — the user signs in with Google using that email. |
 | `PATCH /api/v1/admin/users/{id}` | Update name/phone/role/department/`is_active`. Email is the login identity and is not editable (`422`). Deactivating, moving, or re-roling a worker with a current assignment on an `ASSIGNED`/`IN_PROGRESS` complaint is `409`. An admin cannot deactivate/demote themselves, and the last active admin cannot be removed (`409`). Deactivation blocks login and existing tokens immediately; reactivation restores access. |
 | `GET /api/v1/departments` | All departments incl. inactive (`is_active`/`search` filters). |
 | `POST /api/v1/departments`, `PATCH /api/v1/departments/{id}` | Create/update name, description, active flag. Duplicate name (case-insensitive) `409`. Deactivating a department with staff/categories/open complaints is allowed: existing work continues, but nothing new can be routed, mapped, or staffed into it. |
@@ -415,7 +447,7 @@ Escalation is independent of complaint status.
   aggregates only (totals, resolved/closed, open, per-category counts,
   average resolution hours, average rating) — no names, emails, titles,
   references, or coordinates. The landing page shows them as "CivicTrack
-  in numbers" next to the Login/Register buttons and backend health.
+  in numbers" next to the "Continue with Google" button and backend health.
 - **Try it:** log in as `citizen1@civictrack.test`, submit a complaint,
   then (as the officer) assign it and (as the worker) resolve it — each
   step lights the citizen's bell within 30 seconds; click a notification
@@ -463,7 +495,7 @@ civictrack/
 
 ## Features by role
 
-- **Citizen:** register, report wizard with map/photos/landmark, 50 m
+- **Citizen:** Google sign-in (auto-provisioned), report wizard with map/photos/landmark, 50 m
   duplicate warning with link option, tracking timeline, before/after
   comparison, verify/reopen, feedback, notifications, own dashboard.
 - **Officer:** department queues (incoming/active/reopened/escalated),
@@ -494,8 +526,7 @@ civictrack/
   expiry, no refresh tokens or server-side logout in v1).
 - Notifications are in-app only (no email/SMS/push); the bell polls every
   30 seconds rather than using websockets.
-- The SLA scheduler and login rate limiter are process-local: run a
-  single Uvicorn worker.
+- The SLA scheduler is process-local: run a single Uvicorn worker.
 - Images are stored on local disk and served through a permission-checked
   endpoint (no cloud object storage in v1).
 - Map tiles come from OpenStreetMap and need internet; the rest is local.
@@ -503,15 +534,17 @@ civictrack/
   (`VITE_MAP_CENTER_*`), not a confirmed demo city.
 - Frontend bundle exceeds Vite's 500 kB chunk warning (Recharts/Leaflet);
   build still passes. Route-level code splitting is future work.
-- Deadline, team composition, and the college-required diagram list are
-  still **TBD**.
 
-## Demo accounts (seed data)
+## Demo data actors (seed data)
 
-All seeded users share the demo password **`Demo@1234`**. These are local
-demonstration accounts only — never reuse this password elsewhere.
+Seeded users exist as **data actors** who own the demo complaints,
+assignments, and history. They have **no password and cannot sign in**
+(Google-only auth; their `@civictrack.test` emails are not Google
+accounts). To sign in, use the three configured Google role emails
+(`GOOGLE_ADMIN_EMAIL` / `GOOGLE_OFFICER_EMAIL` / `GOOGLE_WORKER_EMAIL`)
+or any other Google account for a citizen — see `START_HERE.md`.
 
-| Role | Email |
+| Role | Seeded email (data only, cannot log in) |
 |---|---|
 | Administrator | `admin@civictrack.test` |
 | Officer — Roads and Public Works | `officer.roads@civictrack.test` |
@@ -603,3 +636,23 @@ Steps 0–4 (27 December 2026):
   cross-checked against OpenAPI; diagrams finalised; fresh-clone setup
   tested from this README. Verify on the Mac with `bash verify-step10.sh`
   (includes Step 0–9 checks plus demo-seed safety; never wipes data).
+- Google-login-only change (post-v1.0): password login/register removed
+  (`404`), `POST /auth/google` with server-side ID-token verification
+  and config-driven role mapping; migration `0002` (nullable
+  `password_hash`, unique `google_sub`). Older `verify-step0.sh` …
+  `verify-step9.sh` scripts are historical — their password-login smoke
+  sections are superseded; use `bash verify-step10.sh`, whose smoke
+  mints JWTs locally for seeded users (no app backdoor) and asserts the
+  removed endpoints `404`. Backend `pytest -q` = **437 passed**
+  (mocked Google verifier), Ruff + frontend lint/build pass, live
+  smoke 12/12. **Real Google sign-in is pending verification on the
+  development Mac (as of 28 Dec 2026):** with a real OAuth Client ID
+  and the three role emails configured, sign in as admin, officer,
+  worker, and a new citizen email (citizen should auto-provision and
+  land on the Citizen dashboard), after
+  `pip install -r requirements.txt` + `alembic upgrade head`
+  (see `START_HERE.md` Step C).
+
+## License
+
+Released under the [MIT License](LICENSE).

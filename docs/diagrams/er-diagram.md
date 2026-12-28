@@ -29,7 +29,8 @@ erDiagram
         int user_id PK
         string name
         string email UK
-        string password_hash
+        string password_hash "nullable, legacy"
+        string google_sub "unique, nullable"
         enum role
         string phone
         int department_id FK

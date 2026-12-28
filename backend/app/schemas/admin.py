@@ -1,6 +1,6 @@
 """Request/response schemas for administrator configuration (Step 7).
 
-Admin representations never include password hashes. Unknown fields are
+Admin representations never include credentials. Unknown fields are
 rejected (``extra="forbid"``) so, for example, an email change attempted
 through ``PATCH /admin/users/{id}`` fails with ``422`` instead of being
 silently ignored — email is the login identity and is not editable here.
@@ -11,7 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.security import validate_password_policy
 from app.models.enums import UserRole
 from app.schemas.auth import normalise_email, normalise_phone
 
@@ -31,13 +30,17 @@ def _strip_optional_text(value: str | None) -> str | None:
 
 
 class AdminUserCreate(BaseModel):
-    """Create a user of any role (admin only)."""
+    """Create a user of any role (admin only).
+
+    No password: the person signs in with Google using this email and
+    is matched to this account (configured role emails are enforced on
+    login; see routers/auth.py).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(max_length=255)
-    password: str
     phone: str | None = Field(default=None, max_length=32)
     role: UserRole = UserRole.CITIZEN
     department_id: int | None = None
@@ -51,14 +54,10 @@ class AdminUserCreate(BaseModel):
     def _strip_name(cls, value: str) -> str:
         return _strip_required_name(value, "Name")
 
-    @field_validator("password")
-    @classmethod
-    def _check_password(cls, value: str) -> str:
-        return validate_password_policy(value)
 
 
 class AdminUserUpdate(BaseModel):
-    """Partial user update. Email/password are deliberately absent."""
+    """Partial user update. Email is deliberately absent (login identity)."""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -18,7 +18,7 @@ from PIL import Image
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.models import (
     Assignment,
     Complaint,
@@ -37,7 +37,6 @@ from app.models import (
 from app.services.geo import make_point
 
 BASE_LAT, BASE_LNG = 27.7172, 85.3240
-_PASSWORD_HASH = hash_password("Demo@1234")
 REASON = "The pothole is still there, only partly filled."
 
 
@@ -53,7 +52,7 @@ def _user(db, name, email, role, department_id=None, phone=None):
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
         phone=phone,

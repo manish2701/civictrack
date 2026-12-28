@@ -1,7 +1,11 @@
 # CivicTrack — 10-Minute Demo / Viva Script
 
-Exact walkthrough for the project demonstration. All seeded accounts use
-password `Demo@1234`.
+Exact walkthrough for the project demonstration. Sign-in is **Google
+only** (no passwords): use the three Google emails configured in
+`backend/.env` for admin/officer/worker and any other Google account as
+the citizen (see `START_HERE.md`). Seeded `@civictrack.test` users own
+the demo data but cannot sign in. **Check Google sign-in works before
+the viva — it needs internet access.**
 
 ## Before the demo (2 minutes, do in advance)
 
@@ -29,7 +33,7 @@ Keep the backend terminal visible if you want to show the SLA CLI later.
 1. Show the landing page: “CivicTrack in numbers” public stats (aggregates
    only), backend health card. *Point: public transparency without personal
    data.*
-2. Log in as `citizen1@civictrack.test`. Show the citizen dashboard
+2. Sign in with Google using a non-staff email (citizen). Show the citizen dashboard
    (own counts only, awaiting-verification callout).
 3. *Report a complaint* → category **Road damage**, title/description →
    drop the pin near an existing demo complaint (or use the seeded linked
@@ -42,7 +46,7 @@ Keep the backend terminal visible if you want to show the SLA CLI later.
 
 ## 2. Officer assigns (1.5 min)
 
-1. Log out, log in as `officer.roads@civictrack.test`.
+1. Log out, sign in with the configured officer Google email.
 2. Dashboard: department-scoped counts/charts/map. *Incoming* queue → open
    the new complaint (reporter name visible, no contact details).
 3. Assign to **Roads Worker 1** with a note. *Point: assignment =
@@ -50,7 +54,7 @@ Keep the backend terminal visible if you want to show the SLA CLI later.
 
 ## 3. Worker resolves (2 min)
 
-1. Log in as `worker.roads1@civictrack.test` → *My tasks → Assigned*.
+1. Sign in with the configured worker Google email → *My tasks → Assigned*.
 2. Open the task: BEFORE photo, landmark, map, *Open in OpenStreetMap*.
    *Point: worker never sees reporter name/email/phone.*
 3. **Start work** → **Add note** (“Reached site, patch excavated”) →
@@ -69,7 +73,7 @@ Keep the backend terminal visible if you want to show the SLA CLI later.
 
 ## 5. Escalation + admin (2 min)
 
-1. Log in as `admin@civictrack.test`: system dashboard (department chart,
+1. Sign in with the configured admin Google email: system dashboard (department chart,
    worker performance, map, trend), **Escalation dashboard** with the
    seeded overdue complaints. *Point: scheduler flags overdue every
    15 minutes, exactly one escalation per period; manual trigger:*

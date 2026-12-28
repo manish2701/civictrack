@@ -8,7 +8,7 @@ claim a change that was rolled back, or miss one that committed.
 Details format: creates carry ``{"new": {...}}``; updates carry
 ``{"old": {...}, "new": {...}}`` containing only the fields that
 actually changed. A no-op update writes no audit row. Passwords and
-password hashes are never recorded.
+credentials are never recorded.
 """
 
 from typing import Any

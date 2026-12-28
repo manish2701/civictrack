@@ -17,7 +17,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.jobs.sla_job import run_sla_check
 from app.models import (
     Assignment,
@@ -34,7 +34,6 @@ from app.models import (
 )
 from app.services.geo import make_point
 
-_PASSWORD_HASH = hash_password("Demo@1234")
 NOW = datetime.now(UTC).replace(microsecond=0)
 
 
@@ -51,7 +50,7 @@ def _user(db, name, email, role, department_id=None):
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
     )

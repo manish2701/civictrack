@@ -3,8 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   TOKEN_STORAGE_KEY,
   fetchCurrentUser,
-  loginRequest,
-  registerRequest,
+  googleLoginRequest,
 } from "../services/api";
 import type { AuthResponse, User } from "../types/auth";
 import { AuthContext, type AuthContextValue } from "./auth-context";
@@ -33,6 +32,12 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    // Stop Google One Tap auto-selecting the same account next visit.
+    try {
+      window.google?.accounts.id.disableAutoSelect();
+    } catch {
+      // GIS script may not be loaded on this page; local logout still works.
+    }
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
@@ -68,28 +73,16 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string): Promise<User> => {
-      return applyAuth(await loginRequest(email, password));
-    },
-    [applyAuth],
-  );
-
-  const register = useCallback(
-    async (payload: {
-      name: string;
-      email: string;
-      password: string;
-      phone?: string;
-    }): Promise<User> => {
-      return applyAuth(await registerRequest(payload));
+  const loginWithGoogle = useCallback(
+    async (credential: string): Promise<User> => {
+      return applyAuth(await googleLoginRequest(credential));
     },
     [applyAuth],
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, login, register, logout, setUser }),
-    [user, token, loading, login, register, logout],
+    () => ({ user, token, loading, loginWithGoogle, logout, setUser }),
+    [user, token, loading, loginWithGoogle, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -90,7 +90,7 @@ async def validation_exception_handler(
     """422s without echoing submitted values back (plan Section 10.7).
 
     FastAPI's default handler includes the offending ``input`` in every
-    error, which would reflect passwords from failed register/login
+    error, which would reflect credentials from failed requests
     payloads. Keep only type/loc/msg, which the frontend renders.
     """
     errors = [

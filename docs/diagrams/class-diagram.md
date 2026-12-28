@@ -12,7 +12,8 @@ classDiagram
         +int user_id
         +string name
         +string email
-        +string password_hash
+        +string password_hash (nullable, legacy)
+        +string google_sub (unique, nullable)
         +UserRole role
         +string phone
         +int department_id

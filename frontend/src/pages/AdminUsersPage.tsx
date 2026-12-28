@@ -32,7 +32,6 @@ const PAGE_SIZE = 20;
 interface UserForm {
   name: string;
   email: string;
-  password: string;
   phone: string;
   role: UserRole;
   departmentId: string;
@@ -42,7 +41,6 @@ interface UserForm {
 const EMPTY_FORM: UserForm = {
   name: "",
   email: "",
-  password: "",
   phone: "",
   role: "CITIZEN",
   departmentId: "",
@@ -58,14 +56,6 @@ function validateForm(form: UserForm, editing: boolean): string | null {
   if (!editing) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) {
       return "Enter a valid email address.";
-    }
-    if (
-      form.password.length < 8 ||
-      !/[A-Za-z]/.test(form.password) ||
-      !/\d/.test(form.password) ||
-      !/[^A-Za-z0-9]/.test(form.password)
-    ) {
-      return "Password must be at least 8 characters with a letter, a number, and a special character.";
     }
   }
   if (isStaff(form.role) && !form.departmentId) {
@@ -141,8 +131,7 @@ export default function AdminUsersPage() {
     setForm({
       name: user.name,
       email: user.email,
-      password: "",
-      phone: user.phone ?? "",
+          phone: user.phone ?? "",
       role: user.role,
       departmentId: user.department_id ? String(user.department_id) : "",
       isActive: user.is_active,
@@ -174,7 +163,6 @@ export default function AdminUsersPage() {
         const created = await createAdminUser({
           name: form.name.trim(),
           email: form.email.trim(),
-          password: form.password,
           phone: form.phone.trim() || undefined,
           role: form.role,
           department_id: isStaff(form.role)
@@ -375,21 +363,12 @@ export default function AdminUsersPage() {
               )}
             </label>
             {modal === "create" && (
-              <label className={labelClass}>
-                Password
-                <input
-                  className={inputClass}
-                  type="password"
-                  value={form.password}
-                  onChange={(event) =>
-                    setForm({ ...form, password: event.target.value })
-                  }
-                />
-                <span className="mt-1 block text-xs text-slate-500">
-                  At least 8 characters with a letter, a number, and a special
-                  character.
-                </span>
-              </label>
+              <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">
+                No password: this person signs in with Google using this
+                email and is matched to this account. The configured
+                admin/officer/worker emails always get their configured
+                role on login.
+              </p>
             )}
             <label className={labelClass}>
               Phone (optional)

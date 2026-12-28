@@ -26,7 +26,6 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import require_roles
-from app.core.security import hash_password
 from app.models import (
     Assignment,
     AuditLog,
@@ -88,7 +87,7 @@ def _user_out(user: User, department_name: str | None) -> UserOut:
 
 
 def _user_snapshot(user: User) -> dict[str, Any]:
-    """Auditable user fields. Never the password or its hash."""
+    """Auditable user fields. Never credentials."""
     return {
         "name": user.name,
         "email": user.email,
@@ -191,7 +190,7 @@ def create_user(
     user = User(
         name=payload.name,
         email=payload.email,
-        password_hash=hash_password(payload.password),
+        password_hash=None,  # Google-only auth: no CivicTrack password
         role=payload.role,
         phone=payload.phone,
         department_id=department.department_id if department else None,

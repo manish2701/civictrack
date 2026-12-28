@@ -26,7 +26,7 @@ flowchart LR
 Notes:
 
 - Single Uvicorn worker is deliberate: the APScheduler SLA job and the
-  in-memory login rate limiter are process-local.
+  Google sign-in needs internet (GIS script + token verification).
 - Configuration via `.env` files (untracked); see README setup.
 - A production deployment would add a reverse proxy/HTTPS, managed
   PostgreSQL, object storage for images, and a shared rate-limit store —

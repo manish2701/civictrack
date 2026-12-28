@@ -24,7 +24,7 @@ against a PostGIS service, plus frontend lint/build.
 
 | Requirement | Verified by (test file → representative tests) |
 |---|---|
-| FR-01 Authentication | `test_auth.py` → register creates CITIZEN even with role=ADMIN, duplicate email 409, weak password 422, generic login 401, inactive 403, rate limit 429, expired/invalid token 401, deactivated token rejected |
+| FR-01 Authentication (Google-only) | `test_auth.py` (verifier mocked) → configured admin/officer/worker email mapping + department, new email auto-provisioned CITIZEN, returning citizen same user, citizen promoted when email configured as officer (audited), admin-provisioned staff not demoted, invalid token 401, unverified email 403, missing config 503, duplicate role email 503, missing staff department 503, inactive 403, google_sub stored/backfilled/conflicts 409, `/auth/login` + `/auth/register` 404, expired/invalid token 401, deactivated token rejected. Real Google sign-in is manual (needs Client ID). |
 | FR-02 Role-based access | All files: wrong role 403, out-of-scope 404, unauthenticated 401 cases per endpoint (officer/worker/citizen/admin/analytics/escalations/notifications) |
 | FR-03 Complaint submission | `test_complaints.py` → submit with photos/landmark, unique `CT-` reference, validation 422s, image type/size/EXIF rules, rollback leaves no rows/files |
 | FR-04 Duplicate detection | `test_complaints.py` → 30 m/49 m in, 80 m out, other-category/closed excluded, nearest-first, PostGIS vs haversine agreement, linking + officer-queue exclusion |

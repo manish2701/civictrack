@@ -8,7 +8,7 @@ flowchart TB
     subgraph Backend["FastAPI backend (single Uvicorn worker)"]
         Routers[Routers<br/>auth, complaints, departments,<br/>admin, escalations, notifications, analytics]
         Services[Services<br/>workflow.change_status, scope, geo,<br/>images, notify, audit, analytics]
-        Core[Core<br/>JWT security, deps/roles,<br/>login rate limit, config]
+        Core[Core<br/>Google ID-token verification,<br/>JWT security, deps/roles, config]
         Scheduler[APScheduler<br/>SLA check every 15 min<br/>+ CLI entry point]
         Routers --> Services
         Routers --> Core

@@ -3,19 +3,22 @@
 CivicTrack lets citizens report public infrastructure problems with a map
 location and photographs, routes each complaint to the responsible
 municipal department, and tracks it through assignment, field work, and
-citizen verification. This manual has one section per role. Demo accounts
-and setup are in the [README](../README.md); all seeded accounts use the
-demo password `Demo@1234` (local demonstration only).
+citizen verification. This manual has one section per role. Sign-in is
+**Google only** — there is no password and no registration form. The
+three Google emails configured in `backend/.env` sign in as admin,
+officer, and worker; any other Google email becomes a citizen. Setup is
+in `START_HERE.md`.
 
-Common to every role: log in from the landing page, use the sidebar to
+Common to every role: sign in with Google from the landing page, use the sidebar to
 navigate, and watch the **notification bell** — it polls every 30 seconds,
 shows an unread badge, and clicking a notification opens the complaint.
 The **Notifications** page lists everything with an unread filter.
 
 ## Citizen
 
-- **Register / log in.** Public registration always creates a Citizen
-  account. Officer, worker, and admin accounts are created by an admin.
+- **Sign in with Google.** A new Google email automatically creates a
+  Citizen account. Officer/worker/admin come from the configured role
+  emails or an admin-created account with that email.
 - **Report a complaint** (dashboard → *Report a complaint*): enter
   category, title, and description; drop the map pin (or use *Use my
   location*), add an address/landmark, and attach 1–5 BEFORE photos
@@ -79,7 +82,8 @@ The **Notifications** page lists everything with an unread filter.
   department), change role/department, activate/deactivate. A worker with
   open assignments cannot be deactivated, moved, or re-roled; you cannot
   deactivate/demote yourself or the last active admin. Deactivation blocks
-  login and existing tokens immediately.
+  Google sign-in and existing tokens immediately. Created users have no
+  password — they sign in with Google using that email.
 - **Departments** and **Categories & SLA:** create/edit/activate/deactivate.
   Category department mapping and SLA hours affect **future** complaints
   only; existing complaints keep their department and deadline. A category
@@ -95,4 +99,4 @@ The **Notifications** page lists everything with an unread filter.
 
 The landing page shows aggregate “CivicTrack in numbers” statistics
 (totals, per-category counts, average resolution time and rating) with no
-personal data, plus Login/Register.
+personal data, plus "Continue with Google" sign-in.

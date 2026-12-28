@@ -2,19 +2,18 @@
 
 Runs the seed logic against an in-memory SQLite database containing only
 the departments/categories/users tables, so it verifies idempotency and
-password hashing without needing PostgreSQL. The full seed against
+Google-only seeded users (no passwords) without needing PostgreSQL. The full seed against
 PostGIS is verified in CI / with Docker Compose running.
 """
 
-from passlib.context import CryptContext
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.models import ComplaintCategory, Department, User, UserRole
-from seed import DEMO_PASSWORD, seed
+from seed import seed
 
 
-def test_seed_is_idempotent_and_hashes_passwords() -> None:
+def test_seed_is_idempotent_and_users_have_no_passwords() -> None:
     engine = create_engine("sqlite://")
     for table in (Department.__table__, ComplaintCategory.__table__, User.__table__):
         table.create(bind=engine)
@@ -31,8 +30,12 @@ def test_seed_is_idempotent_and_hashes_passwords() -> None:
         admin = session.scalar(select(User).where(User.email == "admin@civictrack.test"))
         assert admin is not None
         assert admin.role == UserRole.ADMIN
-        assert admin.password_hash != DEMO_PASSWORD
-        assert CryptContext(schemes=["bcrypt"]).verify(DEMO_PASSWORD, admin.password_hash)
+        assert admin.password_hash is None
+        assert admin.google_sub is None
+        assert all(
+            user.password_hash is None
+            for user in session.scalars(select(User)).all()
+        )
 
         officers = session.scalars(select(User).where(User.role == UserRole.OFFICER)).all()
         assert len(officers) == 5

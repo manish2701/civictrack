@@ -1,5 +1,5 @@
-"""User model. Public registration creates citizens; privileged roles are
-provisioned by an administrator or seed data (enforced from Step 2 onward)."""
+"""User model. Authentication is Google-only: new Google emails become
+citizens; the configured admin/officer/worker emails get those roles."""
 
 from datetime import datetime
 
@@ -33,7 +33,13 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     # Stored lowercase; uniqueness enforced here and normalised on write.
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Legacy column kept nullable for migration history; Google-only auth
+    # stores no CivicTrack password (always NULL for new users).
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Google account subject id ("sub" claim), unique when present.
+    google_sub: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, nullable=True
+    )
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole, name="user_role"), default=UserRole.CITIZEN, nullable=False
     )

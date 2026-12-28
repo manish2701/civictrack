@@ -12,7 +12,7 @@ flowchart LR
     Worker([Field Worker])
 
     subgraph CivicTrack
-        UC1(Register / log in)
+        UC1(Sign in with Google)
         UC2(Submit complaint with map + photos)
         UC3(Review possible duplicates / link report)
         UC4(Track own complaints and timeline)
@@ -54,7 +54,7 @@ flowchart LR
     Worker --> UC14
 ```
 
-Step 2 implements UC1 (Register / log in) for all four actors, plus
+UC1 is Google sign-in for all four actors (role from configured email; new emails become citizens), plus
 profile self-service (name/phone). Public registration always creates a
 Citizen; Administrator/Officer/Worker accounts are provisioned by seed
 data (admin user management arrives in Step 7).

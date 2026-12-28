@@ -7,13 +7,8 @@ export interface AuthContextValue {
   token: string | null;
   /** True while the stored token is being validated on startup. */
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  register: (payload: {
-    name: string;
-    email: string;
-    password: string;
-    phone?: string;
-  }) => Promise<User>;
+  /** Log in with a Google ID token (the only login method). */
+  loginWithGoogle: (credential: string) => Promise<User>;
   logout: () => void;
   setUser: (user: User) => void;
 }

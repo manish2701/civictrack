@@ -1,13 +1,13 @@
 """Step 7 tests: administrator configuration.
 
 Covers admin-only guards on every new endpoint, user create/update
-rules (staff department requirement, duplicate email, password policy,
+rules (staff department requirement, duplicate email, no-password Google provisioning,
 busy-worker 409, self/last-admin protection, deactivation invalidating
 login + existing tokens, reactivation), department/category CRUD with
 duplicate-name 409 and positive-SLA validation, configuration changes
 affecting future complaints only, inactive categories hidden from
 citizens, audit rows for every admin action (incl. routing fixes), and
-audit-log pagination/filters. No response ever contains a password hash.
+audit-log pagination/filters. No response ever contains credentials.
 """
 
 import io
@@ -19,7 +19,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.models import (
     Assignment,
     AuditLog,
@@ -31,9 +31,6 @@ from app.models import (
     UserRole,
 )
 from app.services.geo import make_point
-
-_PASSWORD_HASH = hash_password("Demo@1234")
-STRONG = "Strong@123"
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +45,7 @@ def _user(db, name, email, role, department_id=None, phone=None, is_active=True)
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
         phone=phone,
@@ -187,8 +184,7 @@ def _submit(client, world, category_id):
 
 ADMIN_CALLS = [
     ("get", "/api/v1/admin/users", None),
-    ("post", "/api/v1/admin/users", {"name": "X Y", "email": "x@civictrack.test",
-                                     "password": STRONG}),
+    ("post", "/api/v1/admin/users", {"name": "X Y", "email": "x@civictrack.test"}),
     ("patch", "/api/v1/admin/users/1", {"name": "New Name"}),
     ("get", "/api/v1/admin/audit-log", None),
     ("get", "/api/v1/departments", None),
@@ -235,7 +231,7 @@ def test_list_users_filters_search_pagination_no_hash(client, world):
     body = response.json()
     assert body["total"] == 6
     assert "password" not in response.text
-    assert _PASSWORD_HASH not in response.text
+    assert "password" not in response.text
     officer = next(i for i in body["items"] if i["role"] == "OFFICER")
     assert officer["department_name"] == "Roads and Public Works"
 
@@ -274,7 +270,6 @@ def test_create_officer_and_worker_with_department(client, world):
         json={
             "name": "New Officer",
             "email": "Officer.New@CivicTrack.test",
-            "password": STRONG,
             "role": "OFFICER",
             "department_id": world.sanitation.department_id,
         },
@@ -284,12 +279,12 @@ def test_create_officer_and_worker_with_department(client, world):
     assert body["email"] == "officer.new@civictrack.test"
     assert body["department_name"] == "Sanitation"
     assert "password" not in response.text
-    # The new officer can log in immediately.
-    login = client.post(
-        "/api/v1/auth/login",
-        json={"email": "officer.new@civictrack.test", "password": STRONG},
+    # No password is set: they sign in with Google using this email.
+    created = world.db.scalar(
+        select(User).where(User.email == "officer.new@civictrack.test")
     )
-    assert login.status_code == 200
+    assert created is not None
+    assert created.password_hash is None
     rows = _audit_rows(world, "user.create")
     assert len(rows) == 1
     assert rows[0].entity_type == "user"
@@ -304,8 +299,7 @@ def test_create_staff_without_department_422(client, world, role):
     response = client.post(
         "/api/v1/admin/users",
         headers=_admin(world),
-        json={"name": "No Dept", "email": "nodept@civictrack.test",
-              "password": STRONG, "role": role},
+        json={"name": "No Dept", "email": "nodept@civictrack.test", "role": role},
     )
     assert response.status_code == 422
 
@@ -315,8 +309,12 @@ def test_create_staff_unknown_or_inactive_department_422(client, world):
         response = client.post(
             "/api/v1/admin/users",
             headers=_admin(world),
-            json={"name": "Bad Dept", "email": f"bad{dept_id}@civictrack.test",
-                  "password": STRONG, "role": "WORKER", "department_id": dept_id},
+            json={
+                "name": "Bad Dept",
+                "email": f"bad{dept_id}@civictrack.test",
+                "role": "WORKER",
+                "department_id": dept_id,
+            },
         )
         assert response.status_code == 422
 
@@ -326,28 +324,27 @@ def test_create_non_staff_with_department_422(client, world, role):
     response = client.post(
         "/api/v1/admin/users",
         headers=_admin(world),
-        json={"name": "Has Dept", "email": "hasdept@civictrack.test",
-              "password": STRONG, "role": role,
+        json={"name": "Has Dept", "email": "hasdept@civictrack.test", "role": role,
               "department_id": world.roads.department_id},
     )
     assert response.status_code == 422
 
 
-def test_create_duplicate_email_409_and_weak_password_422(client, world):
+def test_create_duplicate_email_409_and_password_field_rejected_422(client, world):
     duplicate = client.post(
         "/api/v1/admin/users",
         headers=_admin(world),
         json={"name": "Copy Cat", "email": "CITIZEN1@civictrack.test",
-              "password": STRONG},
+              },
     )
     assert duplicate.status_code == 409
-    weak = client.post(
+    with_password = client.post(
         "/api/v1/admin/users",
         headers=_admin(world),
-        json={"name": "Weak Pass", "email": "weak@civictrack.test",
-              "password": "weak"},
+        json={"name": "Has Password", "email": "haspass@civictrack.test",
+              "password": "Strong@123"},
     )
-    assert weak.status_code == 422
+    assert with_password.status_code == 422  # Google-only: no password field
 
 
 # --- Users: update ----------------------------------------------------------
@@ -411,11 +408,12 @@ def test_deactivate_blocks_login_and_existing_token_then_reactivate(client, worl
     response = client.patch(url, headers=_admin(world), json={"is_active": False})
     assert response.status_code == 200
     assert response.json()["is_active"] is False
-    login = client.post(
+    # Google login for an inactive user is covered in test_auth.py;
+    # password login no longer exists.
+    assert client.post(
         "/api/v1/auth/login",
         json={"email": "citizen1@civictrack.test", "password": "Demo@1234"},
-    )
-    assert login.status_code == 403
+    ).status_code == 404
     me = client.get("/api/v1/auth/me", headers=old_headers)
     assert me.status_code == 403
     # Inactive filter sees them.
@@ -423,15 +421,12 @@ def test_deactivate_blocks_login_and_existing_token_then_reactivate(client, worl
         "/api/v1/admin/users?is_active=false", headers=_admin(world)
     ).json()
     assert [i["email"] for i in inactive["items"]] == ["citizen1@civictrack.test"]
-    # Reactivation restores login.
+    # Reactivation restores access.
     assert client.patch(
         url, headers=_admin(world), json={"is_active": True}
     ).status_code == 200
-    login = client.post(
-        "/api/v1/auth/login",
-        json={"email": "citizen1@civictrack.test", "password": "Demo@1234"},
-    )
-    assert login.status_code == 200
+    me = client.get("/api/v1/auth/me", headers=old_headers)
+    assert me.status_code == 200
 
 
 def test_deactivate_busy_worker_409_until_work_done(client, world):
@@ -700,7 +695,7 @@ def test_audit_rows_for_every_admin_action_and_routing(client, world):
     client.post(
         "/api/v1/admin/users", headers=_admin(world),
         json={"name": "New Citizen", "email": "new@civictrack.test",
-              "password": STRONG},
+              },
     )
     client.patch(
         f"/api/v1/admin/users/{world.citizen2.user_id}",

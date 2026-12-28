@@ -90,7 +90,7 @@ from app.services.images import (
     save_processed_image,
     upload_root,
 )
-from seed import CATEGORIES, DEMO_PASSWORD, DEPARTMENTS
+from seed import CATEGORIES, DEPARTMENTS
 
 DEFAULT_CENTER = (23.0225, 72.5714)
 RNG_SEED = 20261227
@@ -1022,8 +1022,8 @@ def _print_summary(db: Session, summary: dict) -> None:
           f"unrouted (review queue): {summary['unrouted_count']}; "
           f"linked duplicate pair: {summary['linked_pair'][0]} <- "
           f"{summary['linked_pair'][1]}; images: {summary['images_count']}")
-    print("\nDemo logins (password for all: "
-          f"{DEMO_PASSWORD} -- demo only, never reuse):")
+    print("\nSeeded data actors (Google-only login: these cannot log in; "
+          "use the Google role emails from backend/.env):")
     users = db.scalars(select(User).order_by(User.role, User.email)).all()
     for role in (UserRole.ADMIN, UserRole.OFFICER, UserRole.WORKER,
                  UserRole.CITIZEN):

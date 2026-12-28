@@ -1,19 +1,17 @@
 """Idempotent seed data for CivicTrack local development and demos.
 
 Safe to run twice: existing departments, categories, and users (matched by
-name/email) are left unchanged. All seeded users share the demo password
-documented in the README; it is bcrypt-hashed here, never stored in plain
-text.
+name/email) are left unchanged. Authentication is Google-only, so seeded
+users have no password: they are data actors (officers/workers/citizens who
+own demo complaints and assignments) and cannot log in. Real logins use
+the Google role emails configured in backend/.env (see START_HERE.md).
 """
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.core.security import hash_password
 from app.models import ComplaintCategory, Department, User, UserRole
-
-DEMO_PASSWORD = "Demo@1234"
 
 # (department name, email key, description)
 DEPARTMENTS = [
@@ -61,7 +59,6 @@ def get_or_create_user(
     name: str,
     email: str,
     role: UserRole,
-    password_hash: str,
     department_id: int | None = None,
 ) -> User:
     email = email.lower()
@@ -70,7 +67,7 @@ def get_or_create_user(
         user = User(
             name=name,
             email=email,
-            password_hash=password_hash,
+            password_hash=None,
             role=role,
             department_id=department_id,
         )
@@ -88,14 +85,11 @@ def seed(db: Session) -> None:
     for category_name, department_name, sla_hours in CATEGORIES:
         get_or_create_category(db, category_name, departments[department_name], sla_hours)
 
-    password_hash = hash_password(DEMO_PASSWORD)
-
     get_or_create_user(
         db,
         name="CivicTrack Admin",
         email="admin@civictrack.test",
         role=UserRole.ADMIN,
-        password_hash=password_hash,
     )
 
     for department_name, key, _description in DEPARTMENTS:
@@ -105,7 +99,6 @@ def seed(db: Session) -> None:
             name=f"{department_name} Officer",
             email=f"officer.{key}@civictrack.test",
             role=UserRole.OFFICER,
-            password_hash=password_hash,
             department_id=department.department_id,
         )
         for number in (1, 2):
@@ -114,7 +107,6 @@ def seed(db: Session) -> None:
                 name=f"{department_name} Worker {number}",
                 email=f"worker.{key}{number}@civictrack.test",
                 role=UserRole.WORKER,
-                password_hash=password_hash,
                 department_id=department.department_id,
             )
 
@@ -124,7 +116,6 @@ def seed(db: Session) -> None:
             name=f"Demo Citizen {number}",
             email=f"citizen{number}@civictrack.test",
             role=UserRole.CITIZEN,
-            password_hash=password_hash,
         )
 
     db.commit()
@@ -137,6 +128,11 @@ def main() -> None:
     finally:
         db.close()
     print("Seed complete: departments, categories, and demo users are present.")
+    print(
+        "Login is Google-only: set GOOGLE_CLIENT_ID and the admin/officer/"
+        "worker emails in backend/.env (see START_HERE.md). Seeded demo "
+        "users are data actors and cannot log in."
+    )
 
 
 if __name__ == "__main__":

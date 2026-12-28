@@ -16,7 +16,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.models import (
     Assignment,
     Complaint,
@@ -33,7 +33,6 @@ from app.services.geo import make_point
 from app.services.workflow import change_status
 
 BASE_LAT, BASE_LNG = 27.7172, 85.3240
-_PASSWORD_HASH = hash_password("Demo@1234")
 REASON = "This issue is outside municipal jurisdiction."
 
 
@@ -41,7 +40,7 @@ def _user(db, name, email, role, department_id=None, is_active=True, phone=None)
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
         is_active=is_active,

@@ -28,7 +28,6 @@ export async function listAdminUsers(
 export interface CreateUserPayload {
   name: string;
   email: string;
-  password: string;
   phone?: string;
   role: UserRole;
   department_id?: number;

@@ -55,7 +55,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.jobs.sla_job import run_sla_check
 from app.models import (
     Assignment,
@@ -76,7 +76,6 @@ from app.models import (
 from app.services.geo import make_point
 
 BASE_LAT, BASE_LNG = 23.0225, 72.5714
-_PASSWORD_HASH = hash_password("Demo@1234")
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +90,7 @@ def _user(db, name, email, role, department_id=None, is_active=True):
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
         is_active=is_active,
@@ -751,7 +750,7 @@ def _committed_race_world(db_engine, status, with_assignment=False):
             user = User(
                 name=name,
                 email=f"{name.lower().replace(' ', '.')}.{suffix}@civictrack.test",
-                password_hash=_PASSWORD_HASH,
+                password_hash=None,
                 role=role,
                 department_id=department_id,
             )
@@ -1061,14 +1060,10 @@ def test_hardening_uploads_not_statically_mounted(client, world):
     ).status_code == 200
 
 
-def test_hardening_validation_errors_do_not_echo_password(client):
+def test_hardening_validation_errors_do_not_echo_submitted_values(client):
     response = client.post(
-        "/api/v1/auth/register",
-        json={
-            "name": "Test User",
-            "email": "not-an-email",
-            "password": "ZxqwSecret",
-        },
+        "/api/v1/auth/google",
+        json={"credential": "ZxqwSecret", "unexpected": "not-an-email"},
     )
     assert response.status_code == 422
     assert "ZxqwSecret" not in response.text

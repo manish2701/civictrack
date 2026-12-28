@@ -5,8 +5,10 @@
 # Checks: tool versions, Docker/PostGIS startup, PostGIS version,
 # backend install + Alembic migration + seed (twice) + pytest + ruff,
 # frontend install + build + lint, the live health endpoint, and a live
-# authentication smoke test (login as each seeded role, /auth/me role
-# check, wrong password 401, register a new citizen, duplicate 409),
+# authentication smoke test (Google-only: /auth/login and /auth/register
+# 404, invalid Google credential 401/503, /auth/me role check for each
+# seeded role using a locally minted JWT — no password login exists and
+# no app backdoor is added; real Google sign-in is verified manually),
 # a complaint smoke test (categories, submit with photo, duplicate
 # check near/far, detail/history/image access, linking, officer queue),
 # an officer smoke test (workers list, assign, reassign, citizen
@@ -311,44 +313,65 @@ def check(label, condition, detail=""):
         failures.append(label)
 
 
+# Google-only auth: there is no password login to smoke-test, and real
+# Google sign-in needs a browser + Client ID. For authenticated endpoint
+# checks we mint CivicTrack JWTs locally for seeded users using the same
+# backend code/secret the server uses (read from backend/.env). This is
+# local verification only; the app itself has no such backdoor.
+import sys as _sys
+
+for _line in open("backend/.env") if os.path.exists("backend/.env") else []:
+    _line = _line.strip()
+    if _line and not _line.startswith("#") and "=" in _line:
+        _key, _value = _line.split("=", 1)
+        os.environ.setdefault(_key.strip(), _value.strip())
+_sys.path.insert(0, "backend")
+from sqlalchemy import select as _select  # noqa: E402
+
+from app.core.security import create_access_token as _create_token  # noqa: E402
+from app.core.database import SessionLocal as _SessionLocal  # noqa: E402
+from app.models import User as _User  # noqa: E402
+
+
+def mint_token(email):
+    with _SessionLocal() as session:
+        user = session.scalar(_select(_User).where(_User.email == email))
+        if user is None:
+            return None
+        return _create_token(user.user_id, user.role)
+
+
 for email, role in [
     ("admin@civictrack.test", "ADMIN"),
     ("officer.roads@civictrack.test", "OFFICER"),
     ("worker.roads1@civictrack.test", "WORKER"),
     ("citizen1@civictrack.test", "CITIZEN"),
 ]:
-    status, body = req("POST", "/auth/login", {"email": email, "password": "Demo@1234"})
-    check(f"login {email} -> {role}", status == 200 and body["user"]["role"] == role,
-          f"status={status} body={body}")
-    if status == 200:
-        me_status, me = req("GET", "/auth/me", token=body["access_token"])
-        check(f"/auth/me for {email}", me_status == 200 and me["role"] == role,
+    token = mint_token(email)
+    check(f"mint JWT for seeded {email}", bool(token))
+    if token:
+        me_status, me = req("GET", "/auth/me", token=token)
+        check(f"/auth/me for {email} -> {role}",
+              me_status == 200 and me["role"] == role,
               f"status={me_status} body={me}")
 
 status, _ = req(
-    "POST", "/auth/login", {"email": "citizen1@civictrack.test", "password": "Wrong@123"}
+    "POST", "/auth/login", {"email": "citizen1@civictrack.test", "password": "Demo@1234"}
 )
-check("wrong password -> 401", status == 401, f"status={status}")
+check("password login removed -> 404", status == 404, f"status={status}")
+
+status, _ = req(
+    "POST", "/auth/register",
+    {"name": "Verify Citizen", "email": "verify@example.com", "password": "Strong@123"},
+)
+check("password register removed -> 404", status == 404, f"status={status}")
+
+status, body = req("POST", "/auth/google", {"credential": "invalid-google-credential"})
+check("invalid Google credential -> 401 (or 503 if GOOGLE_CLIENT_ID unset)",
+      status in (401, 503), f"status={status} body={body}")
 
 status, _ = req("GET", "/auth/me")
 check("/auth/me without token -> 401", status == 401, f"status={status}")
-
-unique_email = f"verify.citizen.{int(time.time())}@example.com"
-payload = {"name": "Verify Citizen", "email": unique_email, "password": "Strong@123"}
-status, body = req("POST", "/auth/register", payload)
-check("register new citizen -> 201 CITIZEN",
-      status == 201 and body["user"]["role"] == "CITIZEN",
-      f"status={status} body={body}")
-status, body = req("POST", "/auth/login",
-                   {"email": unique_email, "password": "Strong@123"})
-check("login as newly registered citizen", status == 200, f"status={status} body={body}")
-status, _ = req("POST", "/auth/register", payload)
-check("duplicate register -> 409", status == 409, f"status={status}")
-status, _ = req("POST", "/auth/register",
-                {"name": "Weak Citizen", "email": "weak." + unique_email,
-                 "password": "weak"})
-check("weak password register -> 422", status == 422, f"status={status}")
-
 
 # --- Step 3 complaint smoke -------------------------------------------
 import io
@@ -360,8 +383,7 @@ client = httpx.Client(base_url=BASE, trust_env=False, timeout=15)
 
 
 def token_for(email):
-    r = client.post("/auth/login", json={"email": email, "password": "Demo@1234"})
-    return r.json().get("access_token") if r.status_code == 200 else None
+    return mint_token(email)
 
 
 citizen_token = token_for("citizen1@civictrack.test")
@@ -755,22 +777,19 @@ if len(workers) >= 2 and cid:
     # Admin creates officer + worker in the new department.
     r = client.post("/admin/users", headers=admin_auth, json={
         "name": "Verify Parks Officer",
-        "email": f"verify.parks.officer.{suffix}@example.com",
-        "password": "Strong@123", "role": "OFFICER"})
+        "email": f"verify.parks.officer.{suffix}@example.com", "role": "OFFICER"})
     check("officer without department -> 422", r.status_code == 422,
           f"status={r.status_code}")
     r = client.post("/admin/users", headers=admin_auth, json={
         "name": "Verify Parks Officer",
-        "email": f"verify.parks.officer.{suffix}@example.com",
-        "password": "Strong@123", "role": "OFFICER",
+        "email": f"verify.parks.officer.{suffix}@example.com", "role": "OFFICER",
         "department_id": new_dept.get("department_id")})
     parks_officer = r.json() if r.status_code == 201 else {}
     check("admin creates officer in new department -> 201",
           r.status_code == 201, f"status={r.status_code} body={r.text[:200]}")
     worker_email = f"verify.parks.worker.{suffix}@example.com"
     r = client.post("/admin/users", headers=admin_auth, json={
-        "name": "Verify Parks Worker", "email": worker_email,
-        "password": "Strong@123", "role": "WORKER",
+        "name": "Verify Parks Worker", "email": worker_email, "role": "WORKER",
         "department_id": new_dept.get("department_id")})
     parks_worker = r.json() if r.status_code == 201 else {}
     check("admin creates worker in new department -> 201",
@@ -778,16 +797,10 @@ if len(workers) >= 2 and cid:
           f"status={r.status_code} body={r.text[:200]}")
     parks_officer_token = None
     parks_worker_token = None
-    r = client.post("/auth/login", json={
-        "email": f"verify.parks.officer.{suffix}@example.com",
-        "password": "Strong@123"})
-    if r.status_code == 200:
-        parks_officer_token = r.json().get("access_token")
-    r = client.post("/auth/login", json={
-        "email": worker_email, "password": "Strong@123"})
-    if r.status_code == 200:
-        parks_worker_token = r.json().get("access_token")
-    check("new officer and worker can log in",
+    parks_officer_token = mint_token(
+        f"verify.parks.officer.{suffix}@example.com")
+    parks_worker_token = mint_token(worker_email)
+    check("new officer and worker exist (Google sign-in tested manually)",
           bool(parks_officer_token and parks_worker_token))
     if park_id and parks_officer_token and parks_worker_token:
         po_auth = {"Authorization": f"Bearer {parks_officer_token}"}
@@ -812,9 +825,8 @@ if len(workers) >= 2 and cid:
         check("deactivate worker after resolution -> 200",
               r.status_code == 200 and r.json().get("is_active") is False,
               f"status={r.status_code} body={r.text[:200]}")
-        r = client.post("/auth/login", json={
-            "email": worker_email, "password": "Strong@123"})
-        check("deactivated worker login -> 403", r.status_code == 403,
+        r = client.get("/auth/me", headers=pw_auth)
+        check("deactivated worker token -> 403", r.status_code == 403,
               f"status={r.status_code}")
     r = client.get("/admin/audit-log", headers=admin_auth,
                    params={"page": 1, "page_size": 50})

@@ -1,13 +1,38 @@
 {
   "info": {
     "name": "CivicTrack API",
-    "description": "CivicTrack v1.0 lifecycle + admin/analytics requests. Run folder 1 logins first (tokens saved to collection variables), then folders in order. Attach image files to multipart requests before sending. Demo password Demo@1234 (seed data only).",
+    "description": "CivicTrack lifecycle + admin/analytics requests. Auth is GOOGLE-ONLY: there is no password login. For folder 1, paste a fresh Google ID token (credential) for each role into the google_credential_* collection variables \u2014 e.g. copy it from the browser Network tab request to POST /api/v1/auth/google after signing in on http://localhost:5173 (ID tokens expire after ~1 hour). Run folder 1 first (CivicTrack JWTs saved to collection variables), then folders in order. Attach image files to multipart requests before sending.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
       "value": "http://localhost:8000"
+    },
+    {
+      "key": "google_credential_citizen",
+      "value": "",
+      "description": "Paste a Google ID token for the citizen Google account (see collection description)."
+    },
+    {
+      "key": "google_credential_citizen2",
+      "value": "",
+      "description": "Paste a Google ID token for the citizen2 Google account (see collection description)."
+    },
+    {
+      "key": "google_credential_officer",
+      "value": "",
+      "description": "Paste a Google ID token for the officer Google account (see collection description)."
+    },
+    {
+      "key": "google_credential_worker",
+      "value": "",
+      "description": "Paste a Google ID token for the worker Google account (see collection description)."
+    },
+    {
+      "key": "google_credential_admin",
+      "value": "",
+      "description": "Paste a Google ID token for the admin Google account (see collection description)."
     },
     {
       "key": "citizen_token",
@@ -103,7 +128,7 @@
       "name": "1. Auth (run first)",
       "item": [
         {
-          "name": "Login citizen",
+          "name": "Google sign-in citizen",
           "request": {
             "method": "POST",
             "header": [
@@ -113,7 +138,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
+              "raw": "{{base_url}}/api/v1/auth/google",
               "host": [
                 "{{base_url}}"
               ],
@@ -121,13 +146,13 @@
                 "api",
                 "v1",
                 "auth",
-                "login"
+                "google"
               ]
             },
-            "description": "Login as citizen1@civictrack.test; saves token to citizen_token.",
+            "description": "Exchange a Google ID token for a CivicTrack JWT. Paste the ID token into the google_credential_citizen variable first (see collection description). Role comes from backend/.env GOOGLE_*_EMAIL mapping; other emails become citizens.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"citizen1@civictrack.test\",\n  \"password\": \"Demo@1234\"\n}",
+              "raw": "{\n  \"credential\": \"{{google_credential_citizen}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -148,7 +173,7 @@
           ]
         },
         {
-          "name": "Login citizen 2",
+          "name": "Google sign-in citizen2",
           "request": {
             "method": "POST",
             "header": [
@@ -158,7 +183,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
+              "raw": "{{base_url}}/api/v1/auth/google",
               "host": [
                 "{{base_url}}"
               ],
@@ -166,13 +191,13 @@
                 "api",
                 "v1",
                 "auth",
-                "login"
+                "google"
               ]
             },
-            "description": "Login as citizen2@civictrack.test; saves token to citizen2_token.",
+            "description": "Exchange a Google ID token for a CivicTrack JWT. Paste the ID token into the google_credential_citizen2 variable first (see collection description). Role comes from backend/.env GOOGLE_*_EMAIL mapping; other emails become citizens.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"citizen2@civictrack.test\",\n  \"password\": \"Demo@1234\"\n}",
+              "raw": "{\n  \"credential\": \"{{google_credential_citizen2}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -193,7 +218,7 @@
           ]
         },
         {
-          "name": "Login officer (roads)",
+          "name": "Google sign-in officer",
           "request": {
             "method": "POST",
             "header": [
@@ -203,7 +228,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
+              "raw": "{{base_url}}/api/v1/auth/google",
               "host": [
                 "{{base_url}}"
               ],
@@ -211,13 +236,13 @@
                 "api",
                 "v1",
                 "auth",
-                "login"
+                "google"
               ]
             },
-            "description": "Login as officer.roads@civictrack.test; saves token to officer_token.",
+            "description": "Exchange a Google ID token for a CivicTrack JWT. Paste the ID token into the google_credential_officer variable first (see collection description). Role comes from backend/.env GOOGLE_*_EMAIL mapping; other emails become citizens.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"officer.roads@civictrack.test\",\n  \"password\": \"Demo@1234\"\n}",
+              "raw": "{\n  \"credential\": \"{{google_credential_officer}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -238,7 +263,7 @@
           ]
         },
         {
-          "name": "Login worker (roads 1)",
+          "name": "Google sign-in worker",
           "request": {
             "method": "POST",
             "header": [
@@ -248,7 +273,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
+              "raw": "{{base_url}}/api/v1/auth/google",
               "host": [
                 "{{base_url}}"
               ],
@@ -256,13 +281,13 @@
                 "api",
                 "v1",
                 "auth",
-                "login"
+                "google"
               ]
             },
-            "description": "Login as worker.roads1@civictrack.test; saves token to worker_token.",
+            "description": "Exchange a Google ID token for a CivicTrack JWT. Paste the ID token into the google_credential_worker variable first (see collection description). Role comes from backend/.env GOOGLE_*_EMAIL mapping; other emails become citizens.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"worker.roads1@civictrack.test\",\n  \"password\": \"Demo@1234\"\n}",
+              "raw": "{\n  \"credential\": \"{{google_credential_worker}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -283,7 +308,7 @@
           ]
         },
         {
-          "name": "Login admin",
+          "name": "Google sign-in admin",
           "request": {
             "method": "POST",
             "header": [
@@ -293,7 +318,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
+              "raw": "{{base_url}}/api/v1/auth/google",
               "host": [
                 "{{base_url}}"
               ],
@@ -301,13 +326,13 @@
                 "api",
                 "v1",
                 "auth",
-                "login"
+                "google"
               ]
             },
-            "description": "Login as admin@civictrack.test; saves token to admin_token.",
+            "description": "Exchange a Google ID token for a CivicTrack JWT. Paste the ID token into the google_credential_admin variable first (see collection description). Role comes from backend/.env GOOGLE_*_EMAIL mapping; other emails become citizens.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@civictrack.test\",\n  \"password\": \"Demo@1234\"\n}",
+              "raw": "{\n  \"credential\": \"{{google_credential_admin}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -326,40 +351,6 @@
               }
             }
           ]
-        },
-        {
-          "name": "Register citizen",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/v1/auth/register",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "register"
-              ]
-            },
-            "description": "Always creates CITIZEN.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"New Citizen\",\n  \"email\": \"new.citizen@example.test\",\n  \"password\": \"Demo@1234\",\n  \"phone\": null\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
         },
         {
           "name": "Me",
@@ -435,7 +426,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Google-only sign-in. Paste ID tokens into google_credential_* variables first."
     },
     {
       "name": "2. Citizen: report complaint",
@@ -1670,7 +1662,7 @@
                 "users"
               ]
             },
-            "description": "Department required for OFFICER/WORKER.",
+            "description": "Department required for OFFICER/WORKER. No password: user signs in with Google using this email.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1683,7 +1675,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"New Officer\",\n  \"email\": \"officer.new@civictrack.test\",\n  \"password\": \"Demo@1234\",\n  \"role\": \"OFFICER\",\n  \"department_id\": 1\n}",
+              "raw": "{\n  \"name\": \"New Officer\",\n  \"email\": \"officer.new@civictrack.test\",\n  \"role\": \"OFFICER\",\n  \"department_id\": 1\n}",
               "options": {
                 "raw": {
                   "language": "json"

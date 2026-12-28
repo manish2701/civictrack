@@ -1,11 +1,14 @@
-"""Request/response schemas for authentication and profile endpoints."""
+"""Request/response schemas for authentication and profile endpoints.
+
+Authentication is Google-only: the client posts a Google ID token to
+``POST /auth/google``. There is no password registration or login.
+"""
 
 import re
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.security import validate_password_policy
 from app.models.enums import UserRole
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -30,46 +33,16 @@ def normalise_phone(value: str | None) -> str | None:
     return phone
 
 
-class RegisterRequest(BaseModel):
-    """Public registration. Always creates a CITIZEN.
+class GoogleLoginRequest(BaseModel):
+    """A Google ID token from Google Identity Services."""
 
-    A ``role`` field sent by the client is accepted and deliberately
-    ignored: privileged roles are provisioned by an administrator or
-    seed data, never through public registration.
-    """
+    model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=2, max_length=120)
-    email: str = Field(max_length=255)
-    password: str
-    phone: str | None = Field(default=None, max_length=32)
-    role: str | None = Field(default=None, exclude=True)
-
-    _validate_email = field_validator("email")(normalise_email)
-    _validate_phone = field_validator("phone")(normalise_phone)
-
-    @field_validator("name")
-    @classmethod
-    def _strip_name(cls, value: str) -> str:
-        name = value.strip()
-        if len(name) < 2:
-            raise ValueError("Name must be at least 2 characters long.")
-        return name
-
-    @field_validator("password")
-    @classmethod
-    def _check_password(cls, value: str) -> str:
-        return validate_password_policy(value)
-
-
-class LoginRequest(BaseModel):
-    email: str = Field(max_length=255)
-    password: str
-
-    _validate_email = field_validator("email")(normalise_email)
+    credential: str = Field(min_length=10, max_length=10000)
 
 
 class UserOut(BaseModel):
-    """Public representation of a user. Never includes the password hash."""
+    """Public representation of a user. Never includes credentials."""
 
     user_id: int
     name: str

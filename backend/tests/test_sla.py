@@ -19,7 +19,7 @@ from sqlalchemy import select
 import app.jobs.sla_job as sla_job
 import app.main as main_module
 from app.core.config import Settings, get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.jobs.sla_job import main, run_sla_check, start_scheduler, stop_scheduler
 from app.models import (
     Assignment,
@@ -35,8 +35,6 @@ from app.models import (
 )
 from app.services.geo import make_point
 from app.services.workflow import change_status
-
-_PASSWORD_HASH = hash_password("Demo@1234")
 
 ESCALATION_ITEM_KEYS = {
     "id",
@@ -62,7 +60,7 @@ def _user(db, name, email, role, department_id=None, is_active=True):
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
         is_active=is_active,

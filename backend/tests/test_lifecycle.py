@@ -21,7 +21,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token
 from app.models import (
     ComplaintCategory,
     Department,
@@ -32,7 +32,6 @@ from app.models import (
 )
 
 BASE_LAT, BASE_LNG = 23.0225, 72.5714
-_PASSWORD_HASH = hash_password("Demo@1234")
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +46,7 @@ def _user(db, name, email, role, department_id=None):
     user = User(
         name=name,
         email=email,
-        password_hash=_PASSWORD_HASH,
+        password_hash=None,
         role=role,
         department_id=department_id,
     )

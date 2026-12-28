@@ -55,18 +55,9 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return response.data;
 }
 
-export async function loginRequest(email: string, password: string): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>("/auth/login", { email, password });
-  return response.data;
-}
-
-export async function registerRequest(payload: {
-  name: string;
-  email: string;
-  password: string;
-  phone?: string;
-}): Promise<AuthResponse> {
-  const response = await api.post<AuthResponse>("/auth/register", payload);
+/** Google-only login: exchange a Google ID token for a CivicTrack JWT. */
+export async function googleLoginRequest(credential: string): Promise<AuthResponse> {
+  const response = await api.post<AuthResponse>("/auth/google", { credential });
   return response.data;
 }
 
